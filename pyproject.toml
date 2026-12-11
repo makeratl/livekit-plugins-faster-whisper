@@ -1,0 +1,64 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "livekit-plugins-faster-whisper"
+dynamic = ["version"]
+description = "faster-whisper STT plugin for LiveKit Agents: local Whisper speech recognition, in process"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+authors = [{ name = "Steven Burns" }]
+keywords = ["webrtc", "realtime", "audio", "livekit", "whisper", "faster-whisper", "STT", "speech-to-text", "local"]
+classifiers = [
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Topic :: Multimedia :: Sound/Audio",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3 :: Only",
+]
+dependencies = ["livekit-agents>=1.9.2,<2", "faster-whisper>=1.1", "numpy>=1.26"]
+
+[project.optional-dependencies]
+# CUDA 12 runtime libraries from pip, so GPU decoding needs no system CUDA install
+cuda = ["nvidia-cublas-cu12>=12.4", "nvidia-cudnn-cu12>=9,<10"]
+
+[project.urls]
+Source = "https://github.com/makeratl/livekit-plugins-faster-whisper"
+Issues = "https://github.com/makeratl/livekit-plugins-faster-whisper/issues"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.8", "mypy>=1.13"]
+
+[tool.hatch.version]
+path = "livekit/plugins/faster_whisper/version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["livekit"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/livekit", "/tests", "/examples", "README.md", "LICENSE"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["livekit"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.mypy]
+strict = true
+# tts.TTS and stt.STT are generic over event types the plugins never use, as upstream
+disallow_any_generics = false
+ignore_missing_imports = true
