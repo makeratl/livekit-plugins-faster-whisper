@@ -81,7 +81,9 @@ uv run python examples/transcribe.py speech.wav large-v3-turbo cuda
 
 ## Status
 
-Unofficial, community-maintained. Not affiliated with LiveKit, OpenAI or SYSTRAN.
+Built while exploring LiveKit Agents for [The Orb](https://github.com/makeratl/livekit-voice-demo),
+a voice agent on a fully self-hosted stack. It works and is tested, but it isn't actively
+maintained: fork it freely. Unofficial; not affiliated with LiveKit, OpenAI or SYSTRAN.
 Tested against livekit-agents 1.9 and faster-whisper 1.2 on Linux with an NVIDIA GPU.
 
 ## License
