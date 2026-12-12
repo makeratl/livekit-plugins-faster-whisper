@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
+import time
 from types import SimpleNamespace
 from typing import Any
 
@@ -80,3 +83,52 @@ def test_not_streaming() -> None:
     s = faster_whisper.STT(whisper_model=FakeModel())  # type: ignore[arg-type]
     assert s.capabilities.streaming is False
     assert s.provider == "faster-whisper"
+
+
+class SlowModel(FakeModel):
+    """Takes a while per decode and records whether two decodes ever overlapped."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.active = self.max_active = 0
+        self.guard = threading.Lock()
+
+    def transcribe(self, audio: np.ndarray, **kwargs: Any) -> tuple[list[Any], Any]:
+        with self.guard:
+            self.active += 1
+            self.max_active = max(self.max_active, self.active)
+        time.sleep(0.05)
+        with self.guard:
+            self.active -= 1
+        return super().transcribe(audio, **kwargs)
+
+
+def test_one_model_shared_across_event_loops() -> None:
+    """Agent servers run jobs as threads, each with its own event loop, and share one
+    model between them (prewarm). Concurrent calls must all be transcribed, one decode
+    at a time."""
+    model = SlowModel()
+    s = faster_whisper.STT(whisper_model=model)  # type: ignore[arg-type]
+    errors: list[BaseException] = []
+
+    def job() -> None:
+        async def turns() -> None:
+            for _ in range(3):
+                await s.recognize([tone(16000, 1, 0.1)], conn_options=APIConnectOptions())
+
+        try:
+            asyncio.run(turns())
+        except BaseException as e:  # noqa: BLE001 - surfaced by the assert below
+            errors.append(e)
+
+    # daemon threads: a deadlock fails the test instead of hanging it
+    threads = [threading.Thread(target=job, daemon=True) for _ in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=10)
+
+    assert not any(t.is_alive() for t in threads), "a job is stuck waiting on another loop's lock"
+    assert not errors, errors
+    assert len(model.calls) == 9
+    assert model.max_active == 1

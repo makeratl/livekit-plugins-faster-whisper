@@ -26,6 +26,7 @@ import asyncio
 import ctypes
 import glob
 import os
+import threading
 import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -101,7 +102,11 @@ class STT(stt.STT):
                 model, device=device, compute_type=compute_type, download_root=download_root
             )
         self._model = whisper_model
-        self._lock = asyncio.Lock()  # one decode at a time per model
+        # One decode at a time per model. A threading lock, taken in the decode thread:
+        # agent servers run jobs as threads, each with its own event loop, sharing one
+        # model, and an asyncio.Lock belongs to a single loop (a second concurrent call
+        # deadlocked, or died with "bound to a different event loop").
+        self._lock = threading.Lock()
 
     @property
     def model(self) -> str:
@@ -148,6 +153,10 @@ class STT(stt.STT):
         opts = self._opts
 
         def _decode() -> tuple[str, str]:
+            with self._lock:
+                return _transcribe()
+
+        def _transcribe() -> tuple[str, str]:
             segments, info = self._model.transcribe(
                 audio,
                 language=lang,
@@ -159,8 +168,7 @@ class STT(stt.STT):
             text = " ".join(s.text.strip() for s in segments).strip()
             return text, info.language
 
-        async with self._lock:
-            text, detected = await asyncio.to_thread(_decode)
+        text, detected = await asyncio.to_thread(_decode)
 
         return stt.SpeechEvent(
             type=stt.SpeechEventType.FINAL_TRANSCRIPT,
